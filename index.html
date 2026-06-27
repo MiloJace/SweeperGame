@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Sweeper Game</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #f0f0f0;
+            margin-top: 30px;
+            /* 确保内容不会紧贴浏览器底部 */
+            padding-bottom: 30px; 
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        #settings {
+            background-color: #fff;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #settings label {
+            font-weight: bold;
+            color: #555;
+        }
+
+        #settings input {
+            width: 50px;
+            padding: 5px;
+            margin-left: 5px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+
+        #controls {
+            margin-bottom: 15px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            height: 30px;
+        }
+
+        button {
+            padding: 8px 16px;
+            font-size: 14px;
+            cursor: pointer;
+            border: none;
+            border-radius: 4px;
+            background-color: #4CAF50;
+            color: white;
+            font-weight: bold;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        button:hover {
+            background-color: #45a049;
+        }
+
+        .info-box {
+            font-size: 16px;
+            font-weight: bold;
+            color: #333;
+            background-color: #e0e0e0;
+            padding: 4px 10px;
+            border-radius: 4px;
+            border: 1px solid #bbb;
+            display: inline-block;
+        }
+
+        #status {
+            font-size: 18px;
+            font-weight: bold;
+            color: #d32f2f;
+            margin-left: 10px;
+        }
+
+        #board {
+            display: grid;
+            gap: 2px;
+            background-color: #999;
+            padding: 4px;
+            border: 3px solid #666;
+            border-radius: 4px;
+        }
+
+        .cell {
+            width: 30px;
+            height: 30px;
+            background-color: #e0e0e0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 16px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .cell.hidden {
+            background-color: #ccc;
+            border-top: 3px solid #fff;
+            border-left: 3px solid #fff;
+            border-bottom: 3px solid #777;
+            border-right: 3px solid #777;
+            box-sizing: border-box;
+        }
+
+        .cell.hidden:active {
+            border: 1px solid #999;
+            background-color: #e0e0e0;
+        }
+
+        .cell.mine {
+            background-color: #f44336;
+        }
+        
+        .c1 { color: blue; }
+        .c2 { color: green; }
+        .c3 { color: red; }
+        .c4 { color: darkblue; }
+        .c5 { color: brown; }
+        .c6 { color: cyan; }
+        .c7 { color: black; }
+        .c8 { color: gray; }
+
+        /* 页脚署名样式 */
+        .footer {
+            margin-top: 40px;
+            font-size: 14px;
+            color: #888;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>扫雷游戏</h1>
+    
+    <div id="settings">
+        <label>行数: <input type="number" id="inputRows" value="10" min="5" max="30"></label>
+        <label>列数: <input type="number" id="inputCols" value="10" min="5" max="30"></label>
+        <label>雷数: <input type="number" id="inputMines" value="10" min="1"></label>
+        <button onclick="applySettings()">应用并开始</button>
+    </div>
+
+    <div id="controls">
+        <button onclick="initGame()">重新开始</button>
+        <span id="timer" class="info-box">⏱️ 时间: 0 秒</span>
+        <span id="clicks" class="info-box">🖱️ 点击: 0 次</span>
+        <span id="status"></span>
+    </div>
+    
+    <div id="board"></div>
+
+    <div class="footer">by Milo Jace</div>
+
+    <script>
+        // 默认配置
+        let rows = 10;
+        let cols = 10;
+        let totalMines = 10;
+        
+        let board = [];
+        let gameOver = false;
+        let revealedCount = 0;
+
+        // 计时器与计步器相关变量
+        let timerInterval = null;
+        let isTimerRunning = false;
+        let clickCount = 0;
+
+        // 应用用户输入的设置
+        function applySettings() {
+            const r = parseInt(document.getElementById('inputRows').value);
+            const c = parseInt(document.getElementById('inputCols').value);
+            const m = parseInt(document.getElementById('inputMines').value);
+
+            if (r < 5 || c < 5) {
+                alert("网格太小啦，至少需要 5x5 哦！");
+                return;
+            }
+            if (r > 40 || c > 40) {
+                alert("网格太大了，请控制在 40x40 以内。");
+                return;
+            }
+            if (m >= r * c) {
+                alert("地雷数量太多了，不能超过格子总数！");
+                return;
+            }
+            if (m <= 0) {
+                alert("至少需要 1 个地雷！");
+                return;
+            }
+
+            rows = r;
+            cols = c;
+            totalMines = m;
+            initGame();
+        }
+
+        // 初始化游戏
+        function initGame() {
+            board = [];
+            gameOver = false;
+            revealedCount = 0;
+            document.getElementById('status').innerText = '';
+            document.getElementById('status').style.color = '#d32f2f'; 
+
+            // 重置计时器
+            clearInterval(timerInterval);
+            timerInterval = null;
+            isTimerRunning = false;
+            document.getElementById('timer').innerText = '⏱️ 时间: 0 秒';
+
+            // 重置计步器
+            clickCount = 0;
+            document.getElementById('clicks').innerText = '🖱️ 点击: 0 次';
+            
+            // 创建空棋盘
+            for (let r = 0; r < rows; r++) {
+                let row = [];
+                for (let c = 0; c < cols; c++) {
+                    row.push({ 
+                        isMine: false, 
+                        isRevealed: false, 
+                        isFlagged: false, 
+                        neighborMines: 0 
+                    });
+                }
+                board.push(row);
+            }
+
+            // 随机布雷
+            let minesPlaced = 0;
+            while (minesPlaced < totalMines) {
+                let r = Math.floor(Math.random() * rows);
+                let c = Math.floor(Math.random() * cols);
+                if (!board[r][c].isMine) {
+                    board[r][c].isMine = true;
+                    minesPlaced++;
+                }
+            }
+
+            // 计算每个格子周围的雷数
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    if (!board[r][c].isMine) {
+                        let count = 0;
+                        for (let dr = -1; dr <= 1; dr++) {
+                            for (let dc = -1; dc <= 1; dc++) {
+                                let nr = r + dr;
+                                let nc = c + dc;
+                                if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && board[nr][nc].isMine) {
+                                    count++;
+                                }
+                            }
+                        }
+                        board[r][c].neighborMines = count;
+                    }
+                }
+            }
+
+            renderBoard();
+        }
+
+        // 渲染棋盘到页面
+        function renderBoard() {
+            const boardDiv = document.getElementById('board');
+            boardDiv.innerHTML = ''; 
+            boardDiv.style.gridTemplateColumns = `repeat(${cols}, 30px)`;
+            
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const cellDiv = document.createElement('div');
+                    cellDiv.classList.add('cell');
+                    const cellData = board[r][c];
+
+                    if (!cellData.isRevealed) {
+                        cellDiv.classList.add('hidden');
+                        if (cellData.isFlagged) {
+                            cellDiv.innerText = '🚩';
+                        }
+                    } else {
+                        if (cellData.isMine) {
+                            cellDiv.classList.add('mine');
+                            cellDiv.innerText = '💣';
+                        } else if (cellData.neighborMines > 0) {
+                            cellDiv.innerText = cellData.neighborMines;
+                            cellDiv.classList.add('c' + cellData.neighborMines); 
+                        }
+                    }
+
+                    // 左键点击
+                    cellDiv.addEventListener('click', () => revealCell(r, c));
+                    
+                    // 右键点击
+                    cellDiv.addEventListener('contextmenu', (e) => {
+                        e.preventDefault();
+                        flagCell(r, c);
+                    });
+
+                    boardDiv.appendChild(cellDiv);
+                }
+            }
+        }
+
+        // 启动计时器
+        function startTimer() {
+            isTimerRunning = true;
+            let seconds = 0;
+            timerInterval = setInterval(() => {
+                seconds++;
+                document.getElementById('timer').innerText = `⏱️ 时间: ${seconds} 秒`;
+            }, 1000);
+        }
+
+        // 记录点击事件
+        function registerAction() {
+            if (gameOver) return false; 
+
+            // 记录点击次数
+            clickCount++;
+            document.getElementById('clicks').innerText = `🖱️ 点击: ${clickCount} 次`;
+
+            // 启动计时器
+            if (!isTimerRunning) {
+                startTimer();
+            }
+            return true;
+        }
+
+        // 翻开格子逻辑 (左键)
+        function revealCell(r, c) {
+            if (!registerAction()) return; 
+
+            if (board[r][c].isRevealed || board[r][c].isFlagged) return;
+
+            board[r][c].isRevealed = true;
+            
+            // 踩到地雷
+            if (board[r][c].isMine) {
+                gameOver = true;
+                clearInterval(timerInterval);
+                document.getElementById('status').innerText = '💥 游戏结束！';
+                revealAllMines();
+                renderBoard();
+                return;
+            }
+
+            revealedCount++;
+            
+            // 自动展开空白区域
+            if (board[r][c].neighborMines === 0) {
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        let nr = r + dr;
+                        let nc = c + dc;
+                        if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+                            revealCellQuietly(nr, nc); 
+                        }
+                    }
+                }
+            }
+
+            checkWinCondition();
+            renderBoard();
+        }
+
+        // 递归展开时使用的静默翻开函数
+        function revealCellQuietly(r, c) {
+            if (gameOver || board[r][c].isRevealed || board[r][c].isFlagged) return;
+            
+            board[r][c].isRevealed = true;
+            revealedCount++;
+
+            if (board[r][c].neighborMines === 0) {
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        let nr = r + dr;
+                        let nc = c + dc;
+                        if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+                            revealCellQuietly(nr, nc);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 插旗逻辑 (右键)
+        function flagCell(r, c) {
+            if (!registerAction()) return;
+
+            if (board[r][c].isRevealed) return;
+            
+            board[r][c].isFlagged = !board[r][c].isFlagged;
+            renderBoard();
+        }
+
+        // 检查胜利条件
+        function checkWinCondition() {
+            if (revealedCount === (rows * cols) - totalMines) {
+                gameOver = true;
+                clearInterval(timerInterval);
+                document.getElementById('status').innerText = '🎉 恭喜你，排雷成功！';
+                document.getElementById('status').style.color = '#4CAF50';
+            }
+        }
+
+        // 游戏失败时显示所有地雷
+        function revealAllMines() {
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    if (board[r][c].isMine) {
+                        board[r][c].isRevealed = true;
+                    }
+                }
+            }
+        }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>
